@@ -15,8 +15,6 @@
     #define CLARITY_LOG_ERROR(...)
     #define CLARITY_ASSERT(condition, ...)
     #define CLARITY_MALLOC(size) malloc(size)
-    #define CLARITY_CALLOC(count, size) calloc(count, size)
-    #define CLARITY_REALLOC(ptr, size) realloc(ptr, size)
     #define CLARITY_FREE(ptr) free(ptr);
     #define CLARITY_MEM_REPORT()
 
@@ -57,12 +55,6 @@ typedef enum ClarityMessageType {
 
 #define CLARITY_MALLOC(size) clarity_malloc(size, __FILE__, __LINE__, __func__);
 
-#define CLARITY_CALLOC(count, size) \
-    clarity_calloc(count, size, __FILE__, __LINE__, __func__)
-
-#define CLARITY_REALLOC(ptr, size) \
-    clarity_realloc(ptr, size, __FILE__, __LINE__, __func__)
-
 #define CLARITY_FREE(ptr) \
     clarity_free(ptr, __FILE__, __LINE__, __func__);
 
@@ -90,16 +82,6 @@ typedef struct ClarityMemoryHeader ClarityMemoryHeader;
  * @brief Allocates memory with tracking header prepended.
  */
 void* clarity_malloc(size_t size, const char *file, int line, const char *func);
-
-/**
- * @brief Allocates zero-initialized memory with tracking header prepended.
- */
-void* clarity_calloc(size_t count, size_t size, const char *file, int line, const char *func);
-
-/**
- * @brief Reallocates tracked memory while updating its tracking header.
- */
-void* clarity_realloc(void* ptr, size_t size, const char *file, int line, const char *func);
 
 /**
  * @brief Frees tracked memory by reading the prepended header.
@@ -173,100 +155,6 @@ void *clarity_malloc(size_t size, const char *file, int line, const char *func) 
 
     /* Return pointer to memory directly AFTER the header */
     return (void*)(header + 1);
-}
-
-/**
- * @brief Allocates zero-initialized memory with a metadata header attached for leak tracking.
- */
-void *clarity_calloc(size_t count, size_t size, const char *file, int line, const char *func) {
-    if (size != 0 && count > (size_t)-1 / size) {
-        CLARITY_LOG_WARN("Integer overflow in calloc at %s:%d (%s)",
-                         file, line, func);
-        return NULL;
-    }
-
-    size_t total_size = count * size;
-    if (total_size > (size_t)-1 - sizeof(ClarityMemoryHeader)) {
-        CLARITY_LOG_WARN("Allocation size overflow at %s:%d (%s)",
-                         file, line, func);
-        return NULL;
-    }
-
-    size_t final_size = total_size + sizeof(ClarityMemoryHeader);
-    ClarityMemoryHeader *header = (ClarityMemoryHeader*) calloc(1, final_size);
-
-    if (!header) {
-        CLARITY_LOG_WARN("Failed to allocate memory at %s:%d (%s)",
-                         file, line, func);
-        return NULL;
-    }
-
-    header->size = total_size;
-    header->file = file;
-    header->line = line;
-    header->prev = NULL;
-    header->next = g_clarity_alloc_head;
-    if (g_clarity_alloc_head) {
-        g_clarity_alloc_head->prev = header;
-    }
-    g_clarity_alloc_head = header;
-
-    /* Set magic number to mark valid active allocation */
-    header->magic = CLARITY_MEM_MAGIC;
-    g_clarity_alloc_amount_bytes += total_size;
-
-    /* Return pointer to memory directly AFTER the header */
-    return (void*)(header + 1);
-}
-
-/**
- * @brief Reallocates a tracked memory block and updates its leak tracking entry.
- */
-void *clarity_realloc(void* ptr, size_t size, const char *file, int line, const char *func) {
-    if (ptr == NULL) {
-        return clarity_malloc(size, file, line, func);
-    }
-
-    ClarityMemoryHeader *header = ((ClarityMemoryHeader*)ptr) - 1;
-    if (header->magic != CLARITY_MEM_MAGIC) {
-        CLARITY_LOG_WARN("Attempted to realloc untracked or corrupted pointer at %s:%d (%s)",
-                         file, line, func);
-        return NULL;
-    }
-
-    if (size == 0) {
-        clarity_free(ptr, file, line, func);
-        return NULL;
-    }
-
-    if (size > (size_t)-1 - sizeof(ClarityMemoryHeader)) {
-        CLARITY_LOG_WARN("Allocation size overflow at %s:%d (%s)",
-                         file, line, func);
-        return NULL;
-    }
-
-    bool was_head = (header == g_clarity_alloc_head);
-    size_t old_size = header->size;
-    size_t final_size = size + sizeof(ClarityMemoryHeader);
-
-    ClarityMemoryHeader *new_header = (ClarityMemoryHeader*) realloc(header, final_size);
-    if (!new_header) {
-        CLARITY_LOG_WARN("Failed to reallocate memory at %s:%d (%s)",
-                         file, line, func);
-        return NULL;
-    }
-
-    if (new_header->prev) new_header->prev->next = new_header;
-    if (new_header->next) new_header->next->prev = new_header;
-    if (was_head) g_clarity_alloc_head = new_header;
-
-    g_clarity_alloc_amount_bytes = g_clarity_alloc_amount_bytes - old_size + size;
-
-    new_header->size = size;
-    new_header->file = file;
-    new_header->line = line;
-
-    return (void*)(new_header + 1);
 }
 
 /**
