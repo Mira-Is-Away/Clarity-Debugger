@@ -9,7 +9,7 @@ Clarity provides simple, zero-dependency logging, assertion checking, and memory
 - **Header-Only**: Easy to integrate, only requires including a single header file.
 - **Zero Overhead in Release**: All debugging features can be completely compiled out by not defining `MIRA_CLARITY_DEBUG`.
 - **Memory Tracking & Leak Detection**:
-  - Track allocations (`CLARITY_MALLOC`) and deallocations (`CLARITY_FREE`).
+  - Track allocations (`CLARITY_MALLOC`, `CLARITY_CALLOC`, `CLARITY_REALLOC`) and deallocations (`CLARITY_FREE`).
   - Detection of double frees, untracked frees, or heap corruption.
   - Detailed memory leak reports (`CLARITY_MEM_REPORT()`) highlighting the exact file and line where leaked memory was allocated.
 
@@ -56,6 +56,8 @@ If `MIRA_CLARITY_DEBUG` is not defined, all macros resolve to their standard run
 
 ### Memory Tracking
 *   `CLARITY_MALLOC(size)`: A malloc() wrapper that enables tracking of each memory allocation.
+*   `CLARITY_CALLOC(count, size)`: A calloc() wrapper that zero-initializes memory and tracks the allocation.
+*   `CLARITY_REALLOC(ptr, size)`: A realloc() wrapper that resizes a tracked allocation and updates its tracking metadata.
 *   `CLARITY_FREE(ptr)`: Frees tracked memory. Warns if the pointer is corrupted, untracked or has already been freed.
 *   `CLARITY_MEM_REPORT()`: Prints a detailed list of all currently leaked allocations (if any).
 
